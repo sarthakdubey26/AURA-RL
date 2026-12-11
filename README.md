@@ -19,7 +19,7 @@ python analyze.py
 python trajectory.py
 ```
 
-The run generates trained model weights, raw episode CSVs, training logs and figures. The complete separate experiment archive contains the original saved artifacts. The GitHub version contains source and selected numerical summaries; regenerate the remaining artifacts using the commands above or copy them from that archive.
+The run generates trained model weights, raw episode CSVs, training logs and figures. The complete separate experiment archive contains the original saved artifacts. The GitHub version includes the source, aggregate and per-seed results, all 96 recorded training updates and the latest paper source. The original raw episode data, saved model weights, figures and compiled paper are still in the separate submission archive; see report/README.md for transfer and compilation instructions.
 
 ## Protocol
 

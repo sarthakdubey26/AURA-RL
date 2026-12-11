@@ -1,0 +1,177 @@
+% AI assisted manuscript draft for review; no claim of unaided authorship.
+% If aaai2027.sty is present, this uses the official style; otherwise preview only.
+\documentclass[letterpaper]{article}
+\IfFileExists{aaai2027.sty}{\usepackage[preprint]{aaai2027}\newcommand{\formatnote}{AAAI style loaded}}{\usepackage[letterpaper,margin=.75in]{geometry}\setlength{\columnsep}{.22in}\newcommand{\formatnote}{Two column preview; official AAAI style not installed}\AtBeginDocument{\twocolumn}}
+\IfFileExists{aaai2027.sty}{}{\usepackage{times}\usepackage{helvet}\usepackage{courier}}
+\usepackage{graphicx}
+\usepackage{amsmath,amssymb}
+\usepackage[hyphens]{url}
+\usepackage{booktabs}
+\IfFileExists{aaai2027.sty}{}{\setlength{\emergencystretch}{3em}\sloppy}
+\urlstyle{rm}
+\frenchspacing
+
+\title{AURA-RL: Uncertainty-Aware Reinforcement Learning for Robust Mobile Robot Navigation}
+
+
+\author{Sarthak Dubey}
+
+\affiliations{
+    Northeastern University\\
+    Boston, Massachusetts\\
+    EECE 5180: Reinforcement Learning\\
+    December 10, 2026
+}
+
+\begin{document}
+\maketitle
+
+\begin{abstract}
+Mobile robots depend on reliable range and motion measurements, but faults in these sensors can make navigation unsafe. This study evaluates whether a reinforcement learning policy can use sensor health information to select an appropriate forward speed while a conventional controller determines steering. A planar simulator introduces missing LiDAR measurements, stale scans and biased odometry. Two Proximal Policy Optimization (PPO) agents, with and without explicit health indicators, are compared with fixed speed and threshold based controllers. The pilot consists of six training runs totaling 196,608 environment interactions and 3,200 evaluation records across four fault conditions. Both PPO variants selected nominal speed throughout deterministic evaluation, matching the fixed speed baseline. Under combined faults, the threshold controller reduced collisions from 30\% to 24\%, but increased timeouts from 15\% to 26\%. The results do not establish an advantage for health aware PPO and identify the limitations of learning speed selection alone.
+\end{abstract}
+\section{Introduction}
+A navigation controller must decide how to move even when its perception of the surrounding environment is imperfect. Missing LiDAR returns can conceal obstacles, while errors in estimated motion can cause the robot to steer toward an incorrect goal position. Reducing forward speed may give a reactive controller more time to respond, although slowing unnecessarily can prevent timely arrival. The challenge is to make speed decisions that balance these competing objectives.
+
+AURA-RL isolates this decision by separating angular velocity from linear velocity. A shared steering controller remains fixed, while the learned policy selects one of three speed modes. The research question is whether explicit information about sensor reliability improves this decision relative to geometric observations alone. The comparison includes two learned policies and two conventional baselines. A common simulation and evaluation protocol allows the effect of the additional observations to be investigated without changing the steering algorithm. The work is a reduced budget simulation pilot rather than a demonstration of deployment on a physical robot.
+\section{Background}
+A Markov decision process describes sequential decisions through states, actions, transitions and rewards. Here, the agent observes corrupted measurements instead of the complete physical state. The problem is therefore partially observable. The policy uses a feedforward network and does not explicitly maintain a belief distribution or reconstruct the true pose. Its objective is to maximize expected discounted reward under the available observations.
+
+PPO is an actor critic method that updates a stochastic policy using trajectories collected from the current policy. The actor assigns probabilities to the three speed actions, and the critic estimates future return. Clipping the probability ratio limits the incentive for excessively large policy updates. This is useful when observations and episode outcomes vary across randomized maps and fault realizations.
+\section{Related Work}
+Schulman et al. (2017) introduced PPO as a practical method for policy optimization using a clipped surrogate objective. Its categorical policy is suitable for the discrete actions used here. Deep Q learning would also be a reasonable alternative for this action space, but is not evaluated in this pilot. Raffin et al. (2021) provide a reference implementation of common reinforcement learning algorithms in Stable-Baselines3. The present experiment uses a native PyTorch implementation rather than that library.
+
+The earlier SNGR preprint by Kulkarni and Dubey (2026) addresses unreliable Gaussian approximations in SLAM through selective non-Gaussian refinement. It provides motivation for investigating uncertainty in robotic systems. AURA-RL addresses a different problem: adapting the commanded speed when measurements degrade rather than correcting the underlying state estimate. SNGR is not an experimental baseline in this study.
+\section{Project Description}
+\subsection{Decision problem}
+The hidden state contains the true pose, goal position, obstacle geometry and active sensor faults. The simulator returns 12 minimum range LiDAR sectors normalized by the maximum range, estimated goal distance and bearing, and the previous speed. The health aware policy also receives the fraction of valid rays, scan age and the magnitude of disagreement between commanded and measured linear velocity. The ablation retains the first 15 of these 18 features. Heading is assumed exact, while estimated position integrates biased speed. All four controllers share a reactive steering law that uses the measured scan and its validity mask. Actions $a\in\{0,1,2\}$ map to $v\in\{0,0.10,0.25\}$ m/s. Angular velocity is bounded by $1$ rad/s, allowing rotation even when forward speed is zero. With timestep $\Delta t$, the robot follows
+\begin{align*}
+\theta_{t+1}&=\theta_t+\Delta t\,\omega_t,\\
+\mathbf p_{t+1}&=\mathbf p_t+\Delta t\,v_t
+[\cos\theta_{t+1},\sin\theta_{t+1}]^T.
+\end{align*}
+\begin{align*}
+r_t= &\ 4(d_t-d_{t+1})-0.05\\
+ &+80I_{\mathrm{goal}}-80I_{\mathrm{collision}}\\
+ &-20I_{\mathrm{timeout}}.
+\end{align*}
+True goal distance $d$ is used only for reward and evaluation, not the policy inputs. The progress term favors reducing true goal distance. A per step cost and timeout penalty discourage remaining stationary indefinitely, while the collision penalty makes unsafe motion costly. The three terminal outcomes are mutually exclusive.
+\begin{table}[tbp]
+\centering\small
+\begin{tabular}{ll}\toprule
+Parameter & Value\\\midrule
+Arena & $10\times10$ m\\
+Circular obstacles & 6 to 10, radius 0.25 to 0.60 m\\
+Robot radius & 0.18 m\\
+Start to goal separation & 2 to 5 m\\
+Goal radius & 0.30 m\\
+LiDAR & 36 rays, 3 m range\\
+Step / horizon & 0.2 s / 300 steps\\\bottomrule\end{tabular}
+\caption{Actual simulation settings. Endpoint clearance is enforced; path feasibility is not guaranteed.}
+\end{table}
+\subsection{PPO optimization}
+\begin{multline*}
+L^{\mathrm{CLIP}}(\theta)=\mathbb E_t[\min(\rho_t\hat A_t,\\
+\operatorname{clip}(\rho_t,1-\epsilon,1+\epsilon)\hat A_t)]
+\end{multline*}
+$\rho_t=\pi_\theta(a_t|o_t)/\pi_{\theta_{\rm old}}(a_t|o_t)$; $\epsilon=0.2$. The implementation estimates advantages by accumulating temporal difference residuals using generalized advantage estimation (GAE) with $\lambda=0.95$. The actor and critic are separate networks, each with two hidden layers of 64 tanh units. A categorical distribution supplies actions during training. The optimization loss combines the negative clipped objective, a squared value error and an entropy bonus. The entropy term encourages exploration, and gradients are clipped before Adam updates.
+\begin{table}[tbp]
+\centering\small
+\begin{tabular}{@{}ll@{}}\toprule
+Hyperparameter & Actual value\\\midrule
+Adam learning rate & $3\times10^{-4}$\\
+Discount / GAE & 0.99 / 0.95\\
+Rollout & 32 envs $\times$ 64 steps\\
+Minibatch / epochs & 64 / 4\\
+Entropy / value coeff. & 0.01 / 0.5\\
+Gradient norm cap & 0.5\\
+Steps per model & 32,768\\
+Training seeds & 11, 22, 33\\\bottomrule\end{tabular}
+\caption{Actual PPO settings; 300,000 steps per model was proposed, not executed.}
+\end{table}
+\section{Experiments}
+The fixed controller always selects nominal speed. The adaptive rule controller pauses if front clearance is below 0.45 m, the valid ray fraction falls below 0.35, or scan age exceeds 0.6 s. Otherwise it selects cautious speed when clearance is below 0.75 m, valid fraction below 0.65, scan age above 0.1 s, or normalized motion disagreement above 0.25. It selects nominal speed otherwise. The thresholds were selected from four candidates using mean return on 24 development episodes per condition. The two PPO variants have identical training settings and differ only in their input dimension.
+
+The training distribution contains clean sensing, 30\% LiDAR dropout, odometry bias, and combined faults with 15 to 40\% dropout. Faults start at a randomized step between 5 and 30. Invalid ranges are represented by the maximum sensor range, and active dropout includes Gaussian range noise with standard deviation 0.03 m. Combined faults freeze the scan with probability 0.25 at each active step. Odometry faults introduce a signed multiplicative speed bias with magnitude between 15 and 45\%. The combined test condition increases dropout to 50\%, outside the combined training range.
+
+Each PPO model was trained for 32,768 interactions using seeds 11, 22 and 33. The total is 196,608 interactions for six models. This is smaller than the 300,000 interactions per model proposed initially. Development seed 6501 is separate from evaluation seed 9901. Each controller is evaluated on 100 matched scenarios per regime, with deterministic argmax action selection for PPO. The three PPO seeds reuse these scenarios, producing 2,400 learned policy records and 800 baseline records, rather than 3,200 independent maps. The saved simulator tests check observation shape and seed reproducibility, terminal outcomes and rule actions.
+
+Success, collision and timeout rates describe terminal outcomes. Completion time is calculated only for successful episodes, so it must be interpreted alongside success rate. Mean return and action frequencies characterize the behavior of each controller. The evaluation compares recorded outcomes descriptively, without claiming a statistical significance result.
+\section{Results}
+\begin{table*}[tp]
+\centering\small
+\begin{tabular}{llrrrrrr}\toprule
+Regime & Controller & $n$ & Success (\%) & Collision (\%) & Timeout (\%) & Success time (s) & Mean return\\\midrule
+Clean & Fixed & 100 & 81.0 & 19.0 & 0.0 & 13.97 & 57.8\\
+ & Rule & 100 & 78.0 & 14.0 & 8.0 & 14.36 & 56.23\\
+ & PPO blind & 300 & 81.0 & 19.0 & 0.0 & 13.97 & 57.8\\
+ & AURA-RL & 300 & 81.0 & 19.0 & 0.0 & 13.97 & 57.8\\
+\midrule
+LiDAR 30\% & Fixed & 100 & 77.0 & 23.0 & 0.0 & 13.87 & 51.14\\
+ & Rule & 100 & 79.0 & 21.0 & 0.0 & 16.23 & 53.65\\
+ & PPO blind & 300 & 77.0 & 23.0 & 0.0 & 13.87 & 51.14\\
+ & AURA-RL & 300 & 77.0 & 23.0 & 0.0 & 13.87 & 51.14\\
+\midrule
+Odometry & Fixed & 100 & 57.0 & 26.0 & 17.0 & 13.86 & 27.41\\
+ & Rule & 100 & 58.0 & 18.0 & 24.0 & 17.37 & 31.59\\
+ & PPO blind & 300 & 57.0 & 26.0 & 17.0 & 13.86 & 27.41\\
+ & AURA-RL & 300 & 57.0 & 26.0 & 17.0 & 13.86 & 27.41\\
+\midrule
+Combined 50\% & Fixed & 100 & 55.0 & 30.0 & 15.0 & 13.97 & 23.03\\
+ & Rule & 100 & 50.0 & 24.0 & 26.0 & 28.34 & 18.08\\
+ & PPO blind & 300 & 55.0 & 30.0 & 15.0 & 13.97 & 23.03\\
+ & AURA-RL & 300 & 55.0 & 30.0 & 15.0 & 13.97 & 23.03\\
+\bottomrule\end{tabular}
+\caption{Measured outcomes from the saved pilot, checked against all 3,200 episode records. Completion time is conditional on success. PPO counts pool three seeds on the same 100 scenarios per regime.}
+\label{tab:outcomes}
+\end{table*}
+\begin{figure*}[tp]
+\centering\includegraphics[width=.88\textwidth]{figures/outcomes.png}
+\caption{Success and collision percentages from the recorded evaluation.}
+\label{fig:outcomes}
+\end{figure*}
+\begin{figure}[tbp]
+\centering\includegraphics[width=\columnwidth]{figures/learning.png}
+\caption{Training return curves; thin traces are individual seeds.}
+\label{fig:learning}
+\end{figure}
+\begin{figure*}[tp]
+\centering\includegraphics[width=.78\textwidth]{figures/actions.png}
+\caption{Recorded evaluation action frequencies by regime and method.}
+\label{fig:actions}
+\end{figure*}
+\begin{figure}[tbp]
+\centering\includegraphics[width=.88\columnwidth]{figures/trajectory.png}
+\caption{Prespecified first severe fault scenario (test seed 9901, PPO training seed 11); not a population level result.}
+\label{fig:trajectory}
+\end{figure}
+Table~\ref{tab:outcomes} and Figure~\ref{fig:outcomes} show a clear decline in nominal speed success from 81\% with clean sensing to 55\% with combined faults. Both PPO policies match the fixed speed baseline under every condition. Figure~\ref{fig:actions} explains this result: all six trained policies selected nominal speed on every deterministic evaluation step. The additional health features did not produce a different greedy action policy in this run.
+
+The adaptive rule controller shows a different tradeoff. With moderate LiDAR dropout, success rises from 77\% to 79\% and collisions fall from 23\% to 21\%. Under odometry bias, collisions fall from 26\% to 18\%, while timeouts increase from 17\% to 24\%. With combined faults, the rule controller reduces collisions by six percentage points but lowers success by five points. Its successful trials take 28.34 s on average, compared with 13.97 s for the fixed speed controller. The conservative strategy therefore does not provide an unqualified improvement. It trades immediate collision risk for delay and incomplete navigation.
+
+Figure~\ref{fig:trajectory} illustrates the first matched combined fault scenario. The nominal speed and both PPO trajectories coincide, ending in a collision. This replay illustrates one failure case rather than establishing a population level result. Figure~\ref{fig:learning} presents recent training returns across the three seeds for each observation variant.
+\begin{table}[tbp]
+\centering\small
+\begin{tabular}{lrr}\toprule
+Seed & Blind PPO & AURA-RL\\\midrule
+11 & 48.18 & 50.47\\
+22 & 43.03 & 47.71\\
+33 & 37.57 & 52.58\\\bottomrule\end{tabular}
+\caption{Final logged mean recent training episode return per model, not held out test return.}
+\end{table}
+\section{Discussion and Limitations}
+The higher final logged training returns of the health aware models do not translate to improved deterministic evaluation. One possible explanation is that the progress reward, time cost and goal reward make moving at nominal speed attractive when the agent has only a limited ability to avoid obstacles by slowing. Another is that the reduced training budget does not provide enough experience to learn conditional changes in speed. Neither explanation has been isolated experimentally. The action probabilities and stochastic evaluation behavior would be useful to investigate in a follow up experiment, since identical greedy actions do not imply identical distributions.
+
+The common steering controller also limits what the speed policy can accomplish. A slower robot cannot necessarily recover an incorrect estimated goal position, and pausing does not repair a frozen scan. The motion disagreement indicator depends on commanded speed, so it can become small when the robot stops even though a fault remains active. These constraints motivate testing recurrent policies, longer training and additional recovery actions in future work. They do not establish that those changes would improve the current results.
+
+The simulator assumes planar motion, exact heading and a simple model of odometry bias. Random start and goal positions have endpoint clearance but are not checked for global path feasibility. The held out tests reuse the same scenarios across training seeds, limiting conclusions about generalization. The work does not evaluate ROS 2, Gazebo or hardware, and the model cannot be considered validated for real world safety.
+\section{Conclusion}
+This pilot examined whether observable sensor health indicators improve learned speed selection for mobile robots under sensor degradation. Two PPO observation variants and two conventional controllers were compared using matched simulated scenarios. Both learned policies converged to the nominal speed action during deterministic testing, while the adaptive rule reduced collisions in difficult conditions at the cost of longer travel times and more timeouts. These findings do not support the original hypothesis at the tested training budget. They demonstrate the importance of inspecting action distributions and terminal outcomes rather than relying solely on training return. Further work should examine the reward design, training duration and limitations of the shared steering controller before drawing conclusions about the broader value of health aware reinforcement learning.
+\section*{Contribution Disclosure}
+The accompanying code archive contains the simulator, PPO implementation, tests, six saved model weights, raw experiment records and plotting scripts. The source repository is \url{https://github.com/sarthakdubey26/AURA-RL}. ChatGPT assisted in generating the implementation, running and analyzing the pilot, and drafting this manuscript. This draft is provided for review under the student's reported instructor permission, which has not been independently verified. No claim of unaided student authorship is made.
+\section*{References}
+Schulman, J.; Wolski, F.; Dhariwal, P.; Radford, A.; and Klimov, O. 2017. Proximal Policy Optimization Algorithms. arXiv:1707.06347.
+
+Raffin, A.; Hill, A.; Gleave, A.; Kanervisto, A.; Ernestus, M.; and Dormann, N. 2021. Stable-Baselines3: Reliable Reinforcement Learning Implementations. JMLR 22(268):1 to 8.
+
+Kulkarni, A.; and Dubey, S. 2026. SNGR: Selective Non-Gaussian Refinement for Ambiguous SLAM Factor Graphs. arXiv preprint arXiv:2604.22065. \url{https://arxiv.org/abs/2604.22065}.
+\end{document}

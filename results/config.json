@@ -1,0 +1,52 @@
+{
+  "requested_steps": 32768,
+  "actual_steps": 32768,
+  "seeds": [
+    11,
+    22,
+    33
+  ],
+  "episodes_per_condition": 100,
+  "dev_episodes": 24,
+  "dev_seed": 6501,
+  "test_seed": 9901,
+  "threshold_candidates": [
+    [
+      0.3,
+      0.65,
+      0.2,
+      0.55
+    ],
+    [
+      0.45,
+      0.75,
+      0.35,
+      0.65
+    ],
+    [
+      0.25,
+      0.5,
+      0.1,
+      0.45
+    ],
+    [
+      0.5,
+      1,
+      0.35,
+      0.75
+    ]
+  ],
+  "dev_scores": [
+    45.43340416666666,
+    47.38152250000001,
+    45.58133833333333,
+    47.23155885416667
+  ],
+  "chosen_thresholds": [
+    0.45,
+    0.75,
+    0.35,
+    0.65
+  ],
+  "implementation": "native PyTorch PPO; vectorized NumPy simulator; 4 epochs, GAE .95, entropy .01"
+}

@@ -1,10 +1,10 @@
-# AURA-RL
+# AURA-RL — reproducible pilot
 
-Uncertainty-Aware Reinforcement Learning for Robust Mobile Robot Navigation.
+Uncertainty-Aware Reinforcement Learning for Robust Mobile Robot Navigation
 
-AI-assisted reproducible pilot studying discrete speed adaptation under degraded LiDAR and odometry. The research comparison uses fixed speed, threshold-based control, PPO with 15 observations, and PPO with 18 observations. Steering is shared. The pilot did not confirm the proposed PPO advantage.
+AI-assisted pilot comparing fixed speed, rule-based control, and PPO with and without three explicit sensor-health features. Steering is shared. The hypothesis that health-aware PPO improves performance was not confirmed.
 
-## Reproduce
+## Run locally
 
 Python 3.10+; CPU.
 
@@ -19,16 +19,27 @@ python analyze.py
 python trajectory.py
 ```
 
-The local experiment package contains the six trained weights, raw episode records, figures and documentation. This GitHub publication is initially incomplete until those artifacts have been transferred. Running the reproduction commands generates them anew.
+The run generates trained model weights, raw episode CSVs, training logs and figures. The complete separate experiment archive contains the original saved artifacts. The GitHub version contains source and selected numerical summaries; regenerate the remaining artifacts using the commands above or copy them from that archive.
 
-## Measured pilot
+## Protocol
 
-196,608 training interactions (32,768 per model); 3,200 evaluation records across four fault regimes; three training seeds per PPO variant, 100 distinct test scenarios per regime. Both PPO variants selected nominal speed during deterministic evaluation. In combined severe faults, fixed speed and PPO achieved 55% success, 30% collisions and 15% timeouts; the rule-based baseline achieved 50%, 24% and 26%, respectively.
+10 m square arena; six to ten circles; 36 LiDAR rays, 3 m range, 12 minimum-range sectors; 0.2 s interval and 300-step horizon. Three speeds (0, 0.10 and 0.25 m/s). True pose and fault labels are hidden from the policy; heading is assumed exact. Speed-dependent odometry bias, missing rays, range noise and stale scans simulate degradation. The shared steering controller uses measured ranges and a validity mask.
 
-Native PyTorch PPO and NumPy simulation were used instead of the originally proposed Gymnasium/Stable-Baselines3 setup. This is a reduced-budget pilot, not a physical robot validation or a statistically established improvement.
+Native PyTorch PPO replaces the proposed Gymnasium/Stable-Baselines3 implementation. Two separate 64x64 tanh networks, Adam 3e-4, gamma 0.99, GAE 0.95, clip 0.2, 2048 samples per rollout, 64-sample minibatches, four epochs. Each model used 32,768 interactions, below the proposed 300,000. Training seeds 11/22/33, development seed 6501, test seed 9901. Four rule threshold candidates selected by development mean return.
+
+196,608 total training interactions; six trained models; 3,200 held-out evaluation records, not 3,200 independent maps. 100 matched scenarios per fault regime, reused across PPO seeds. Both PPO variants deterministically selected nominal speed throughout testing. Under severe combined faults, fixed speed and PPO achieved 55% success, 30% collisions and 15% timeouts; rule-based control achieved 50%, 24% and 26%. This is a negative pilot finding, not a demonstrated PPO improvement. No physical robot validation or significance claim.
+
+## Files
+
+- simulator.py: vectorized simulation and rule policy
+- run.py: PPO training and evaluation
+- analyze.py: metrics and figures
+- trajectory.py: representative paired replay
+- test_simulator.py: unit tests
+- results/summary.csv and config.json: measured pilot and protocol
 
 ## Attribution
 
-Implementation, tests and pilot analysis were generated and executed with ChatGPT assistance; independent review and verification are necessary. No claim of original unaided student work is made. Course submission must comply with course policy.
+ChatGPT generated the initial implementation, tests, analysis scripts and documentation and executed the pilot. Independent student review and verification are necessary. Course submission must comply with applicable AI policy; no claim of unaided student authorship is made.
 
 Reference: Schulman et al., Proximal Policy Optimization Algorithms (2017), https://arxiv.org/abs/1707.06347.

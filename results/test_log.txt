@@ -1,0 +1,8 @@
+test_observation_and_reproducibility (test_simulator.TestSimulator.test_observation_and_reproducibility) ... ok
+test_rule_actions (test_simulator.TestSimulator.test_rule_actions) ... ok
+test_terminal_events (test_simulator.TestSimulator.test_terminal_events) ... ok
+
+----------------------------------------------------------------------
+Ran 3 tests in 0.033s
+
+OK
